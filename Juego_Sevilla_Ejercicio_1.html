@@ -1,0 +1,1055 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sevilla Driver v2 (distritos + landmarks)</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    canvas { image-rendering: pixelated; }
+    .scanline::before{
+      content:"";
+      position:absolute; inset:0;
+      background: linear-gradient(to bottom, rgba(255,255,255,0.06), rgba(0,0,0,0.0) 30%, rgba(0,0,0,0.10));
+      mix-blend-mode: overlay;
+      pointer-events:none;
+      opacity:.35;
+    }
+  </style>
+</head>
+
+<body class="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-slate-100">
+  <div class="max-w-6xl mx-auto px-4 py-6">
+    <header class="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+      <div>
+        <h1 class="text-2xl md:text-3xl font-black tracking-tight">
+          Sevilla Driver <span class="text-indigo-300 font-extrabold">//</span>
+          <span class="text-slate-300">distritos + landmarks</span>
+        </h1>
+        <p class="text-slate-300 mt-1">
+          Centro, Triana, Cartuja, Nervión, Macarena, Los Remedios… y tus “misiones” pasando por iconos de la ciudad.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap gap-3">
+        <button id="btnStart"
+          class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 active:bg-indigo-600 transition font-semibold shadow-lg shadow-indigo-500/20">
+          ▶ Iniciar / Reiniciar
+        </button>
+        <button id="btnPause"
+          class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-slate-900 transition font-semibold border border-slate-700">
+          ⏸ Pausa
+        </button>
+      </div>
+    </header>
+
+    <main class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
+      <section class="lg:col-span-2">
+        <div class="relative rounded-2xl border border-slate-800 bg-slate-950/40 shadow-2xl overflow-hidden scanline">
+          <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/40">
+            <div class="flex items-center gap-3">
+              <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-800">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_18px_rgba(52,211,153,.65)]"></span>
+                <span class="text-sm text-slate-200 font-semibold">Sevilla Mode</span>
+              </span>
+              <span class="text-sm text-slate-300">
+                Misión: <span id="uiMission" class="font-semibold text-amber-200">—</span>
+              </span>
+            </div>
+
+            <div class="flex items-center gap-3 text-sm">
+              <div class="px-3 py-1 rounded-xl bg-slate-900 border border-slate-800">
+                <span class="text-slate-400">Score</span>
+                <span id="uiScore" class="font-bold text-indigo-200 ml-2">0</span>
+              </div>
+              <div class="px-3 py-1 rounded-xl bg-slate-900 border border-slate-800">
+                <span class="text-slate-400">Combo</span>
+                <span id="uiCombo" class="font-bold text-fuchsia-200 ml-2">x1.0</span>
+              </div>
+              <div class="px-3 py-1 rounded-xl bg-slate-900 border border-slate-800">
+                <span class="text-slate-400">Distrito</span>
+                <span id="uiZone" class="font-bold text-emerald-200 ml-2">Centro</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-4">
+            <div class="flex items-center justify-between gap-3 mb-3">
+              <div class="text-sm text-slate-300">
+                Estado: <span id="uiState" class="font-semibold text-slate-100">Listo</span>
+              </div>
+              <div class="text-xs text-slate-400">
+                WASD/Flechas · Shift Nitro · P Pausa · Bonus por near-miss + completar misiones
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-slate-800 bg-black/30 overflow-hidden relative">
+              <canvas id="game" width="960" height="540" class="w-full h-auto block"></canvas>
+              <canvas id="mini" width="260" height="180"
+                      class="absolute top-3 right-3 rounded-xl border border-slate-700 bg-slate-950/60 shadow-lg"></canvas>
+            </div>
+
+            <div id="overlay"
+                 class="absolute inset-0 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm">
+              <div class="max-w-md w-[92%] rounded-2xl border border-slate-700 bg-slate-900/80 p-5 shadow-xl">
+                <h2 id="ovTitle" class="text-xl font-black tracking-tight">Game Over</h2>
+                <p id="ovText" class="text-slate-200 mt-2 leading-relaxed"></p>
+                <div class="mt-4 flex gap-3">
+                  <button id="btnRestart2"
+                          class="flex-1 px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 active:bg-indigo-600 transition font-semibold">
+                    Reiniciar
+                  </button>
+                  <button id="btnCloseOverlay"
+                          class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-slate-900 transition font-semibold border border-slate-700">
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+              <div class="rounded-2xl border border-slate-800 bg-slate-950/40 p-4">
+                <div class="text-slate-300">Misiones completadas</div>
+                <div class="mt-1 font-semibold">
+                  <span class="text-amber-200" id="uiMissionDone">0</span>
+                  <span class="text-slate-400">/</span>
+                  <span class="text-slate-200" id="uiMissionTotal">0</span>
+                </div>
+              </div>
+              <div class="rounded-2xl border border-slate-800 bg-slate-950/40 p-4">
+                <div class="text-slate-300">Near-miss</div>
+                <div class="mt-1 font-semibold text-fuchsia-200" id="uiNear">0</div>
+              </div>
+              <div class="rounded-2xl border border-slate-800 bg-slate-950/40 p-4">
+                <div class="text-slate-300">Velocidad</div>
+                <div class="mt-1 font-semibold text-emerald-200" id="uiSpeed">0</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="lg:col-span-1">
+        <div class="rounded-2xl border border-slate-800 bg-slate-950/40 shadow-2xl p-5">
+          <h3 class="text-lg font-black">Cómo jugar</h3>
+          <ul class="mt-3 space-y-2 text-slate-200 text-sm leading-relaxed">
+            <li><span class="font-semibold text-slate-100">Mover:</span> WASD o Flechas</li>
+            <li><span class="font-semibold text-slate-100">Nitro:</span> Shift</li>
+            <li><span class="font-semibold text-slate-100">Pausa:</span> P o ⏸</li>
+            <li><span class="font-semibold text-slate-100">Puntos:</span> tiempo + distancia + velocidad + near-miss + misiones</li>
+            <li><span class="font-semibold text-slate-100">Sevilla:</span> río + puentes + distritos + landmarks con rutas</li>
+          </ul>
+
+          <div class="mt-5 p-4 rounded-2xl bg-slate-900/60 border border-slate-800">
+            <h4 class="font-bold text-slate-100">Cómo ejecutarlo</h4>
+            <ol class="mt-2 space-y-2 text-sm text-slate-200 leading-relaxed list-decimal list-inside">
+              <li>Guárdalo como <span class="font-mono text-indigo-200">sevilla-driver-v2.html</span>.</li>
+              <li>Doble clic para abrir.</li>
+              <li>Pulsa <span class="font-semibold">Iniciar</span>.</li>
+            </ol>
+            <p class="text-xs text-slate-400 mt-3">
+              Tailwind necesita internet para el look; el juego corre igual.
+            </p>
+          </div>
+        </div>
+
+        <div class="mt-6 rounded-2xl border border-slate-800 bg-slate-950/40 shadow-2xl p-5">
+          <h3 class="text-lg font-black">Ajustes</h3>
+          <div class="mt-3 space-y-3 text-sm">
+            <label class="block">
+              <span class="text-slate-300">Tráfico</span>
+              <input id="difficulty" type="range" min="1" max="10" value="5" class="w-full mt-2 accent-indigo-400">
+            </label>
+
+            <label class="block">
+              <span class="text-slate-300">Zoom (visual)</span>
+              <input id="zoom" type="range" min="80" max="130" value="108" class="w-full mt-2 accent-indigo-400">
+            </label>
+
+            <label class="block">
+              <span class="text-slate-300">Borde de ciudad</span>
+              <select id="edgeMode" class="mt-2 w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2">
+                <option value="soft">Suave (rebota)</option>
+                <option value="hard">Duro (si vas rápido, Game Over)</option>
+              </select>
+            </label>
+
+            <label class="block">
+              <span class="text-slate-300">Guía de misión</span>
+              <select id="guideMode" class="mt-2 w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2">
+                <option value="arrow">Flecha (dirección)</option>
+                <option value="line">Línea (ruta directa)</option>
+                <option value="off">Off (a pelo)</option>
+              </select>
+            </label>
+
+            <div class="text-xs text-slate-400">
+              Tip de “gestión”: near-miss encadena combo; misiones meten picos de score. Mantén el flujo.
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="mt-8 text-xs text-slate-500">
+      Sevilla arcade, no cartográfica. Si quieres “modo real”, lo siguiente es cargar GeoJSON/OSM y dibujar calles reales.
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      // ===== DOM =====
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const mini = document.getElementById("mini");
+      const mctx = mini.getContext("2d");
+
+      const uiScore = document.getElementById("uiScore");
+      const uiCombo = document.getElementById("uiCombo");
+      const uiZone  = document.getElementById("uiZone");
+      const uiState = document.getElementById("uiState");
+      const uiNear = document.getElementById("uiNear");
+      const uiSpeed = document.getElementById("uiSpeed");
+      const uiMission = document.getElementById("uiMission");
+      const uiMissionDone = document.getElementById("uiMissionDone");
+      const uiMissionTotal = document.getElementById("uiMissionTotal");
+
+      const btnStart = document.getElementById("btnStart");
+      const btnPause = document.getElementById("btnPause");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovText  = document.getElementById("ovText");
+      const btnRestart2 = document.getElementById("btnRestart2");
+      const btnCloseOverlay = document.getElementById("btnCloseOverlay");
+
+      const difficultySlider = document.getElementById("difficulty");
+      const zoomSlider = document.getElementById("zoom");
+      const edgeModeSel = document.getElementById("edgeMode");
+      const guideModeSel = document.getElementById("guideMode");
+
+      // ===== Helpers =====
+      const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+      const rand = (a,b)=>a+Math.random()*(b-a);
+      const lerp = (a,b,t)=>a+(b-a)*t;
+      const dist = (ax,ay,bx,by)=>Math.hypot(ax-bx, ay-by);
+
+      // ===== Canvas =====
+      const W = canvas.width, H = canvas.height;
+
+      // ===== City bounds (delimitada) =====
+      const CITY = { x0:-2400, y0:-1600, x1:2400, y1:1600 };
+
+      // ===== Guadalquivir (aprox) =====
+      function riverWidthAt(y){ return 330 + 100*Math.sin(y/450); }
+      function riverCenterXAt(y){ return -360 + 140*Math.sin((y/600)+0.8); }
+      function isInRiver(x,y){
+        if (y < CITY.y0+80 || y > CITY.y1-80) return false;
+        const cx = riverCenterXAt(y);
+        const w = riverWidthAt(y);
+        return Math.abs(x - cx) < w/2;
+      }
+      const BRIDGES = [
+        { y:-760, name:"Puente Norte" },   // Macarena-ish
+        { y: -80, name:"Puente Centro" },  // Triana<->Centro
+        { y: 620, name:"Puente Sur" }      // Sur-ish
+      ];
+      function nearBridge(x,y){
+        for (const b of BRIDGES){
+          if (Math.abs(y - b.y) < 90) return true;
+        }
+        return false;
+      }
+
+      // ===== Districts (distritos) =====
+      // Rects in world coords. Used for:
+      // - zone label
+      // - different street density / style tint
+      const DISTRICTS = [
+        {name:"Triana",      x0:-2400, y0:-900,  x1:-650,  y1:900,  tint:"rgba(99,102,241,0.10)"},
+        {name:"Los Remedios",x0:-2400, y0:900,   x1:-650,  y1:1600, tint:"rgba(34,197,94,0.08)"},
+        {name:"Centro",      x0:-650,  y0:-900,  x1:900,   y1:700,  tint:"rgba(251,191,36,0.08)"},
+        {name:"Cartuja",     x0:-1200, y0:-1600, x1:-650,  y1:-900, tint:"rgba(56,189,248,0.08)"},
+        {name:"Macarena",    x0:200,   y0:-1600, x1:1600,  y1:-900, tint:"rgba(244,114,182,0.07)"},
+        {name:"Nervión",     x0:900,   y0:-900,  x1:2400,  y1:700,  tint:"rgba(163,230,53,0.06)"},
+        {name:"Sur",         x0:-650,  y0:700,   x1:2400,  y1:1600, tint:"rgba(148,163,184,0.06)"}
+      ];
+      function districtAt(x,y){
+        for (const d of DISTRICTS){
+          if (x>=d.x0 && x<=d.x1 && y>=d.y0 && y<=d.y1) return d;
+        }
+        return {name:"Exterior", tint:"rgba(255,255,255,0)"};
+      }
+
+      // ===== Streets (Sevilla-ish arcade) =====
+      const ROADS = [];
+      function addRoadRect(x,y,w,h,tag,kind="street"){ ROADS.push({x,y,w,h,tag,kind}); }
+      function inRect(x,y,r){ return x>=r.x && x<=r.x+r.w && y>=r.y && y<=r.y+r.h; }
+
+      // Rondas (anillo)
+      addRoadRect(-1900, -1180, 3800, 170, "Ronda", "avenue"); // norte
+      addRoadRect(-1900,  1010, 3800, 170, "Ronda", "avenue"); // sur
+      addRoadRect(-2060, -1180, 170, 2360, "Ronda", "avenue"); // oeste
+      addRoadRect( 1890, -1180, 170, 2360, "Ronda", "avenue"); // este
+
+      // Ejes centro (más estrechos) - cerca del río, lado este
+      addRoadRect(-210, -900, 140, 1650, "Centro", "street");
+      addRoadRect(  30, -900, 140, 1650, "Centro", "street");
+      addRoadRect( 270, -900, 140, 1650, "Centro", "street");
+      addRoadRect(-560, -520, 1300, 150, "Centro", "street");
+      addRoadRect(-560, -240, 1300, 150, "Centro", "street");
+      addRoadRect(-560,   40, 1300, 150, "Centro", "street");
+
+      // Nervión (más cuadriculado y avenidas)
+      addRoadRect(720, -820, 170, 1500, "Nervión", "avenue");
+      addRoadRect(1010,-820, 170, 1500, "Nervión", "avenue");
+      addRoadRect(1300,-820, 170, 1500, "Nervión", "avenue");
+      addRoadRect(650, -560, 1200, 190, "Nervión", "avenue");
+      addRoadRect(650, -240, 1200, 190, "Nervión", "avenue");
+      addRoadRect(650,   80, 1200, 190, "Nervión", "avenue");
+
+      // Triana (más orgánico)
+      addRoadRect(-1750, -470, 980, 150, "Triana", "street");
+      addRoadRect(-1550, -200, 980, 150, "Triana", "street");
+      addRoadRect(-1350,  70,  980, 150, "Triana", "street");
+      addRoadRect(-1220, -780, 150, 980, "Triana", "street");
+
+      // Macarena (norte)
+      addRoadRect(-200, -1320, 1300, 190, "Macarena", "avenue");
+      addRoadRect( 650, -1460, 190,  820, "Macarena", "avenue");
+
+      // Los Remedios (sur-oeste, avenidas)
+      addRoadRect(-1650, 980,  1050, 190, "Los Remedios", "avenue");
+      addRoadRect(-1200, 700,  190,  900, "Los Remedios", "avenue");
+
+      // Plazas (abiertas)
+      const PLAZAS = [
+        {x: 380,  y:-120, r:230, tag:"Centro", name:"Plaza Nueva-ish"},
+        {x: 640,  y: 360, r:210, tag:"Centro", name:"Plaza España-ish"},
+        {x:-1050, y:-120, r:250, tag:"Triana", name:"Plaza Triana-ish"}
+      ];
+      function inCircle(x,y,p){ const dx=x-p.x, dy=y-p.y; return dx*dx+dy*dy<=p.r*p.r; }
+
+      function roadTagAt(x,y){
+        for (const p of PLAZAS) if (inCircle(x,y,p)) return p.tag;
+        for (const r of ROADS) if (inRect(x,y,r)) return r.tag;
+        return null;
+      }
+      function isRoad(x,y){
+        if (isInRiver(x,y) && !nearBridge(x,y)) return false;
+        return roadTagAt(x,y) !== null;
+      }
+      function groundFriction(x,y){
+        if (isInRiver(x,y) && !nearBridge(x,y)) return 0.78;
+        return isRoad(x,y) ? 0.986 : 0.92;
+      }
+
+      // ===== Landmarks + Missions =====
+      // Simple POIs (inspired). They act as mission targets with bonus.
+      const LANDMARKS = [
+        {name:"Torre del Oro",      x:-80,  y: 180,  r:70,  type:"tower"},
+        {name:"Catedral/Giralda",   x: 260, y: -60,  r:75,  type:"cathedral"},
+        {name:"Las Setas",          x: 420, y:-220,  r:70,  type:"setas"},
+        {name:"Plaza de España",    x: 640, y: 360,  r:85,  type:"plaza"},
+        {name:"Isla de la Cartuja", x:-900, y:-1180, r:85,  type:"island"},
+        {name:"Puente de Triana",   x:-460, y: -80,  r:70,  type:"bridge"},
+        {name:"Nervión",            x:1180, y: -240, r:80,  type:"district"}
+      ];
+
+      // Mission order: random shuffle each run (but stable length)
+      let missionOrder = [];
+      let missionIdx = 0;
+      let missionDone = 0;
+
+      // ===== Player =====
+      const player = { x:260, y:180, vx:0, vy:0, angle:0, w:34, h:18, color:"#2dd4bf", alive:true };
+      const cam = { x:0, y:0, zoom:1 };
+
+      // Input
+      const keys = new Set();
+      window.addEventListener("keydown", (e)=>{ keys.add(e.key.toLowerCase()); if (e.key.toLowerCase()==="p") togglePause(); });
+      window.addEventListener("keyup",   (e)=> keys.delete(e.key.toLowerCase()));
+
+      // Score system
+      let running=false, paused=false, lastTs=0;
+      let score=0, combo=1.0, comboTimer=0;
+      let nearMissCount=0;
+
+      function addScore(p){ score+=Math.floor(p); if(score<0)score=0; uiScore.textContent=String(score); }
+      function bumpCombo(a){
+        combo = clamp(combo + a, 1.0, 3.0);
+        uiCombo.textContent = "x"+combo.toFixed(1);
+      }
+
+      // Overlay helpers
+      function setStateText(s){ uiState.textContent=s; }
+      function showOverlay(t,txt){
+        ovTitle.textContent=t; ovText.textContent=txt;
+        overlay.classList.remove("hidden"); overlay.classList.add("flex");
+      }
+      function hideOverlay(){ overlay.classList.add("hidden"); overlay.classList.remove("flex"); }
+
+      function togglePause(){
+        if(!running) return;
+        paused=!paused;
+        setStateText(paused?"Pausa":"En marcha");
+        btnPause.textContent = paused ? "▶ Reanudar" : "⏸ Pausa";
+        if(!paused){ lastTs=performance.now(); requestAnimationFrame(loop); }
+      }
+
+      // ===== Traffic =====
+      let traffic=[], spawnAcc=0, carIdCounter=1;
+      function ensureIds(){ for(const c of traffic) if(!c.id) c.id = carIdCounter++; }
+
+      function spawnTraffic(){
+        const diff = Number(difficultySlider.value);
+        const maxCars = 12 + diff*3;
+        if(traffic.length >= maxCars) return;
+
+        const ringMin=650, ringMax=1250;
+        let x=cam.x, y=cam.y;
+        for(let i=0;i<40;i++){
+          const a=rand(0,Math.PI*2), d=rand(ringMin, ringMax);
+          x = cam.x + Math.cos(a)*d;
+          y = cam.y + Math.sin(a)*d;
+          if(isRoad(x,y) && !(isInRiver(x,y) && !nearBridge(x,y))) break;
+        }
+
+        const baseSpeed = rand(95,150) + diff*10;
+        const dirs = [
+          {vx: baseSpeed, vy:0},
+          {vx:-baseSpeed, vy:0},
+          {vx:0, vy: baseSpeed},
+          {vx:0, vy:-baseSpeed}
+        ];
+        let best=dirs[0], bestS=-1;
+        for(const d0 of dirs){
+          const x2=x+d0.vx*0.5, y2=y+d0.vy*0.5;
+          const s=(isRoad(x2,y2)?1:0)+(isRoad(x2+d0.vx*0.4,y2+d0.vy*0.4)?1:0);
+          if(s>bestS){ bestS=s; best=d0; }
+        }
+
+        traffic.push({
+          x,y, vx:best.vx, vy:best.vy,
+          w:34, h:18,
+          color:["#f97316","#e5e7eb","#a3e635","#60a5fa","#fb7185","#fbbf24"][Math.floor(rand(0,6))],
+          ttl:16
+        });
+      }
+
+      function updateTraffic(dt){
+        for(const c of traffic){
+          c.x += c.vx*dt; c.y += c.vy*dt;
+          c.ttl -= dt;
+
+          if(!isRoad(c.x,c.y)){
+            c.vx *= 0.93; c.vy *= 0.93;
+            if(Math.random()<0.12){
+              const sp=Math.hypot(c.vx,c.vy);
+              const picks=[{vx:sp,vy:0},{vx:-sp,vy:0},{vx:0,vy:sp},{vx:0,vy:-sp}];
+              const p=picks[Math.floor(rand(0,4))];
+              c.vx=p.vx; c.vy=p.vy;
+            }
+          }
+
+          if(c.x<CITY.x0||c.x>CITY.x1) c.vx*=-1;
+          if(c.y<CITY.y0||c.y>CITY.y1) c.vy*=-1;
+
+          if(isInRiver(c.x,c.y) && !nearBridge(c.x,c.y)){
+            c.vx *= 0.90; c.vy *= 0.90;
+          }
+        }
+        traffic = traffic.filter(c=>c.ttl>0);
+      }
+
+      // ===== Collision / near-miss =====
+      function rectsOverlap(ax,ay,aw,ah,bx,by,bw,bh){
+        return (Math.abs(ax-bx)*2 < (aw+bw)) && (Math.abs(ay-by)*2 < (ah+bh));
+      }
+
+      const nearMemory = new Map(); // carId -> cooldown
+      function nearMissCheck(dt){
+        ensureIds();
+        for(const [id,t] of nearMemory.entries()){
+          const nt=t-dt; if(nt<=0) nearMemory.delete(id); else nearMemory.set(id,nt);
+        }
+        const sp = Math.hypot(player.vx, player.vy);
+        const nearRadius=66, minSp=110;
+
+        for(const c of traffic){
+          const d=dist(player.x,player.y,c.x,c.y);
+          const overlap=rectsOverlap(player.x,player.y,player.w,player.h,c.x,c.y,c.w,c.h);
+          if(!overlap && d<nearRadius && sp>minSp && !nearMemory.has(c.id)){
+            nearMemory.set(c.id, 1.0);
+            nearMissCount++;
+            uiNear.textContent = String(nearMissCount);
+
+            addScore((42 + sp*0.13) * combo);
+            bumpCombo(0.12);
+            comboTimer = 2.2;
+          }
+        }
+      }
+
+      function crash(reason){
+        player.alive=false; running=false;
+        showOverlay("💥 Game Over", reason + `  (Score: ${score})`);
+        setStateText("Game Over");
+      }
+
+      function checkPlayerCollisions(){
+        for(const c of traffic){
+          if(rectsOverlap(player.x,player.y,player.w,player.h,c.x,c.y,c.w,c.h)){
+            crash("Colisión con tráfico. Sevilla es preciosa, pero el tráfico… es el tráfico.");
+            return;
+          }
+        }
+      }
+
+      // ===== Missions =====
+      function shuffle(arr){
+        for(let i=arr.length-1;i>0;i--){
+          const j=Math.floor(Math.random()*(i+1));
+          [arr[i],arr[j]]=[arr[j],arr[i]];
+        }
+        return arr;
+      }
+
+      function setMissionUI(){
+        const lm = LANDMARKS[ missionOrder[missionIdx] ];
+        uiMission.textContent = lm ? lm.name : "—";
+        uiMissionDone.textContent = String(missionDone);
+        uiMissionTotal.textContent = String(LANDMARKS.length);
+      }
+
+      function checkMission(){
+        const idx = missionOrder[missionIdx];
+        const lm = LANDMARKS[idx];
+        if(!lm) return;
+
+        const d = dist(player.x,player.y,lm.x,lm.y);
+        if(d <= lm.r){
+          // mission complete
+          missionDone++;
+          missionIdx = (missionIdx + 1) % missionOrder.length;
+
+          // payout: more if combo is high and speed was decent
+          const sp = Math.hypot(player.vx, player.vy);
+          const payout = (650 + sp*0.35) * combo;
+
+          addScore(payout);
+          bumpCombo(0.25);
+          comboTimer = 2.8;
+
+          setMissionUI();
+          setStateText(`Misión completada: +${Math.floor(payout)} pts`);
+        }
+      }
+
+      // ===== Player update =====
+      function updatePlayer(dt){
+        const up=keys.has("w")||keys.has("arrowup");
+        const down=keys.has("s")||keys.has("arrowdown");
+        const left=keys.has("a")||keys.has("arrowleft");
+        const right=keys.has("d")||keys.has("arrowright");
+        const nitro=keys.has("shift");
+
+        const baseTurn=3.2, baseAcc=245, nitroMul=nitro?1.40:1.0;
+        const speed=Math.hypot(player.vx,player.vy);
+        const turn=baseTurn*(0.35+clamp(speed/260,0,1));
+
+        if(left) player.angle -= turn*dt;
+        if(right) player.angle += turn*dt;
+
+        let acc=0;
+        if(up) acc += baseAcc*nitroMul;
+        if(down) acc -= baseAcc*0.70;
+
+        if(acc!==0){
+          player.vx += Math.cos(player.angle)*acc*dt;
+          player.vy += Math.sin(player.angle)*acc*dt;
+        }
+
+        // drift
+        const fx=Math.cos(player.angle), fy=Math.sin(player.angle);
+        const sx=-fy, sy=fx;
+        const forward=player.vx*fx + player.vy*fy;
+        const side=player.vx*sx + player.vy*sy;
+
+        const sideDamp = nitro ? 0.74 : 0.82;
+        const forwardDamp = 0.988;
+
+        const nf=forward*forwardDamp;
+        const ns=side*sideDamp;
+        player.vx = nf*fx + ns*sx;
+        player.vy = nf*fy + ns*sy;
+
+        // friction
+        const fr = groundFriction(player.x,player.y);
+        player.vx *= Math.pow(fr, dt*60);
+        player.vy *= Math.pow(fr, dt*60);
+
+        // cap speed
+        const maxSp = nitro ? 470 : 365;
+        const sp = Math.hypot(player.vx,player.vy);
+        if(sp>maxSp){
+          const k=maxSp/sp; player.vx*=k; player.vy*=k;
+        }
+
+        const px=player.x, py=player.y;
+        player.x += player.vx*dt;
+        player.y += player.vy*dt;
+
+        // edges
+        const edgeMode=edgeModeSel.value;
+        const out = (player.x<CITY.x0||player.x>CITY.x1||player.y<CITY.y0||player.y>CITY.y1);
+        if(out){
+          player.x = clamp(player.x, CITY.x0, CITY.x1);
+          player.y = clamp(player.y, CITY.y0, CITY.y1);
+          const s2=Math.hypot(player.vx,player.vy);
+          if(edgeMode==="hard" && s2>220){
+            crash("Borde de ciudad a alta velocidad. Aquí acaba el mapa… y tu parachoques.");
+            return 0;
+          } else {
+            player.vx *= -0.55; player.vy *= -0.55;
+            bumpCombo(-0.35); addScore(-25);
+            setStateText("Borde: rebote y penalización");
+          }
+        }
+
+        // river hazard
+        if(isInRiver(player.x,player.y) && !nearBridge(player.x,player.y)){
+          player.vx *= 0.86; player.vy *= 0.86;
+          bumpCombo(-0.20);
+          setStateText("Guadalquivir: drag (cruza por un puente)");
+        } else {
+          setStateText(paused ? "Pausa" : (isRoad(player.x,player.y) ? "En marcha" : "Fuera de vía (más fricción)"));
+        }
+
+        // camera
+        cam.x = player.x; cam.y = player.y;
+
+        // travel distance
+        return Math.hypot(player.x-px, player.y-py);
+      }
+
+      // ===== Score update (real) =====
+      function updateScore(dt, travelDist){
+        const diff=Number(difficultySlider.value);
+        const sp=Math.hypot(player.vx,player.vy);
+
+        // time
+        addScore((6 + diff*1.6) * dt * combo);
+
+        // distance
+        addScore((travelDist*0.05) * combo);
+
+        // speed (flow)
+        addScore((sp*0.006) * dt * combo);
+
+        // combo decay
+        if(comboTimer>0) comboTimer-=dt;
+        else {
+          combo = lerp(combo, 1.0, dt*0.9);
+          if(combo<1.01) combo=1.0;
+          uiCombo.textContent="x"+combo.toFixed(1);
+        }
+
+        uiSpeed.textContent=String(Math.floor(sp));
+      }
+
+      // ===== Rendering =====
+      function drawCar(x,y,angle,color,w,h,isPlayer){
+        ctx.save();
+        ctx.translate(x,y);
+        ctx.rotate(angle);
+
+        ctx.globalAlpha=0.25;
+        ctx.fillStyle="#000";
+        ctx.fillRect(-w/2+3,-h/2+4,w,h);
+        ctx.globalAlpha=1;
+
+        ctx.fillStyle=color;
+        ctx.fillRect(-w/2,-h/2,w,h);
+
+        ctx.fillStyle="rgba(15,23,42,0.35)";
+        ctx.fillRect(-w/6,-h/2+3,w/3,h-6);
+
+        ctx.strokeStyle="rgba(226,232,240,0.55)";
+        ctx.lineWidth=2;
+        ctx.strokeRect(-w/2+1,-h/2+1,w-2,h-2);
+
+        ctx.fillStyle="rgba(226,232,240,0.75)";
+        ctx.fillRect(w/2-4,-h/2+2,3,4);
+        ctx.fillRect(w/2-4, h/2-6,3,4);
+
+        ctx.fillStyle="rgba(248,113,113,0.85)";
+        ctx.fillRect(-w/2+1,-h/2+2,3,4);
+        ctx.fillRect(-w/2+1, h/2-6,3,4);
+
+        if(isPlayer){
+          ctx.fillStyle="rgba(16,185,129,0.9)";
+          ctx.beginPath(); ctx.arc(0,0,3.2,0,Math.PI*2); ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      function drawDistrictTints(){
+        for(const d of DISTRICTS){
+          ctx.fillStyle = d.tint;
+          ctx.fillRect(d.x0, d.y0, d.x1-d.x0, d.y1-d.y0);
+        }
+      }
+
+      function drawWorld(){
+        // base ground
+        ctx.fillStyle="#050816";
+        ctx.fillRect(CITY.x0, CITY.y0, CITY.x1-CITY.x0, CITY.y1-CITY.y0);
+
+        // inner land
+        ctx.fillStyle="rgba(30,41,59,0.35)";
+        ctx.fillRect(CITY.x0+40, CITY.y0+40, (CITY.x1-CITY.x0)-80, (CITY.y1-CITY.y0)-80);
+
+        // district tint overlay
+        drawDistrictTints();
+
+        // roads
+        for(const r of ROADS){
+          const avenue = r.kind==="avenue";
+          ctx.fillStyle = avenue ? "rgba(31,41,55,0.93)" : "rgba(31,41,55,0.88)";
+          ctx.fillRect(r.x,r.y,r.w,r.h);
+
+          ctx.strokeStyle="rgba(226,232,240,0.16)";
+          ctx.lineWidth = avenue ? 3 : 2;
+          ctx.setLineDash(avenue ? [18,14] : [12,10]);
+
+          if(r.w>r.h){
+            const cy=r.y+r.h/2;
+            ctx.beginPath(); ctx.moveTo(r.x+18,cy); ctx.lineTo(r.x+r.w-18,cy); ctx.stroke();
+          } else {
+            const cx=r.x+r.w/2;
+            ctx.beginPath(); ctx.moveTo(cx,r.y+18); ctx.lineTo(cx,r.y+r.h-18); ctx.stroke();
+          }
+          ctx.setLineDash([]);
+
+          ctx.strokeStyle="rgba(148,163,184,0.20)";
+          ctx.lineWidth=2;
+          ctx.strokeRect(r.x+1,r.y+1,r.w-2,r.h-2);
+        }
+
+        // plazas
+        for(const p of PLAZAS){
+          ctx.fillStyle="rgba(148,163,184,0.12)";
+          ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+          ctx.strokeStyle="rgba(226,232,240,0.15)";
+          ctx.lineWidth=3;
+          ctx.beginPath(); ctx.arc(p.x,p.y,p.r-6,0,Math.PI*2); ctx.stroke();
+        }
+
+        // river
+        for(let y=CITY.y0; y<=CITY.y1; y+=30){
+          const cx=riverCenterXAt(y), w=riverWidthAt(y);
+          ctx.fillStyle="rgba(56,189,248,0.18)";
+          ctx.fillRect(cx-w/2, y, w, 32);
+        }
+        ctx.strokeStyle="rgba(125,211,252,0.25)";
+        ctx.lineWidth=2;
+        for(let y=CITY.y0; y<=CITY.y1; y+=60){
+          const cx=riverCenterXAt(y), w=riverWidthAt(y);
+          ctx.beginPath(); ctx.moveTo(cx-w/2,y); ctx.lineTo(cx-w/2,y+48); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(cx+w/2,y); ctx.lineTo(cx+w/2,y+48); ctx.stroke();
+        }
+
+        // bridges
+        for(const b of BRIDGES){
+          const cx=riverCenterXAt(b.y), w=riverWidthAt(b.y);
+          const bw=w+240, bh=84;
+          ctx.fillStyle="rgba(245,158,11,0.16)";
+          ctx.fillRect(cx-bw/2, b.y-bh/2, bw, bh);
+          ctx.strokeStyle="rgba(245,158,11,0.35)";
+          ctx.lineWidth=3;
+          ctx.strokeRect(cx-bw/2+2, b.y-bh/2+2, bw-4, bh-4);
+        }
+
+        // border walls
+        ctx.strokeStyle="rgba(226,232,240,0.22)";
+        ctx.lineWidth=10;
+        ctx.strokeRect(CITY.x0, CITY.y0, CITY.x1-CITY.x0, CITY.y1-CITY.y0);
+        ctx.strokeStyle="rgba(99,102,241,0.18)";
+        ctx.lineWidth=2;
+        ctx.strokeRect(CITY.x0+18, CITY.y0+18, (CITY.x1-CITY.x0)-36, (CITY.y1-CITY.y0)-36);
+      }
+
+      function drawLandmarkIcon(lm, highlight=false){
+        const glow = highlight ? 1.0 : 0.55;
+        ctx.save();
+        // halo
+        ctx.globalAlpha = 0.18 * (highlight?1.4:1.0);
+        ctx.fillStyle = "rgba(251,191,36,0.35)";
+        ctx.beginPath(); ctx.arc(lm.x,lm.y,lm.r+18,0,Math.PI*2); ctx.fill();
+
+        // ring
+        ctx.globalAlpha = 0.9 * glow;
+        ctx.strokeStyle = highlight ? "rgba(251,191,36,0.95)" : "rgba(226,232,240,0.35)";
+        ctx.lineWidth = highlight ? 4 : 3;
+        ctx.beginPath(); ctx.arc(lm.x,lm.y,lm.r,0,Math.PI*2); ctx.stroke();
+
+        // simple pictogram (tiny)
+        ctx.globalAlpha = 0.85 * glow;
+        ctx.fillStyle = highlight ? "rgba(251,191,36,0.95)" : "rgba(226,232,240,0.70)";
+        ctx.font = "16px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+        const symbol =
+          lm.type==="tower" ? "⛬" :
+          lm.type==="cathedral" ? "⛪" :
+          lm.type==="setas" ? "⌂" :
+          lm.type==="plaza" ? "◯" :
+          lm.type==="island" ? "⬚" :
+          lm.type==="bridge" ? "≋" : "◆";
+        ctx.fillText(symbol, lm.x-6, lm.y+6);
+
+        // name (only if close to camera)
+        ctx.restore();
+      }
+
+      function drawMissionGuide(){
+        const mode = guideModeSel.value;
+        if(mode==="off") return;
+        const idx = missionOrder[missionIdx];
+        const lm = LANDMARKS[idx];
+        if(!lm) return;
+
+        // screen-space arrow/line from player to target
+        // We'll draw in world space while camera transform is active (simple).
+        const dx = lm.x - player.x;
+        const dy = lm.y - player.y;
+        const ang = Math.atan2(dy, dx);
+        const len = Math.min(520, Math.hypot(dx,dy));
+
+        ctx.save();
+        ctx.globalAlpha = 0.75;
+
+        if(mode==="line"){
+          ctx.strokeStyle = "rgba(251,191,36,0.55)";
+          ctx.lineWidth = 4;
+          ctx.setLineDash([14,10]);
+          ctx.beginPath();
+          ctx.moveTo(player.x, player.y);
+          ctx.lineTo(player.x + Math.cos(ang)*len, player.y + Math.sin(ang)*len);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          // arrow "in front" of player toward target
+          const ax = player.x + Math.cos(ang)*140;
+          const ay = player.y + Math.sin(ang)*140;
+          ctx.translate(ax, ay);
+          ctx.rotate(ang);
+
+          ctx.fillStyle = "rgba(251,191,36,0.75)";
+          ctx.beginPath();
+          ctx.moveTo(0,0);
+          ctx.lineTo(-28, 10);
+          ctx.lineTo(-24, 0);
+          ctx.lineTo(-28,-10);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = "rgba(251,191,36,0.9)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-24,0);
+          ctx.lineTo(-60,0);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function draw(){
+        ctx.clearRect(0,0,W,H);
+
+        ctx.save();
+        ctx.translate(W/2, H/2);
+        ctx.scale(cam.zoom, cam.zoom);
+        ctx.translate(-cam.x, -cam.y);
+
+        drawWorld();
+
+        // landmarks (highlight current mission target)
+        const targetIdx = missionOrder[missionIdx];
+        for(let i=0;i<LANDMARKS.length;i++){
+          drawLandmarkIcon(LANDMARKS[i], i===targetIdx);
+        }
+
+        // mission guide
+        drawMissionGuide();
+
+        // traffic
+        for(const c of traffic){
+          drawCar(c.x,c.y,Math.atan2(c.vy,c.vx),c.color,c.w,c.h,false);
+        }
+
+        // player
+        if(player.alive) drawCar(player.x,player.y,player.angle,player.color,player.w,player.h,true);
+
+        ctx.restore();
+
+        // bottom hint
+        ctx.save();
+        ctx.fillStyle="rgba(226,232,240,0.72)";
+        ctx.font="14px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+        ctx.fillText("WASD/Flechas · Shift Nitro · P Pausa · Misiones (landmarks) + Near-miss", 16, H-16);
+        ctx.restore();
+
+        drawMiniMap();
+      }
+
+      function drawMiniMap(){
+        const mw=mini.width, mh=mini.height;
+        mctx.clearRect(0,0,mw,mh);
+        mctx.fillStyle="rgba(2,6,23,0.9)";
+        mctx.fillRect(0,0,mw,mh);
+
+        const cityW=CITY.x1-CITY.x0, cityH=CITY.y1-CITY.y0;
+        const sx=mw/cityW, sy=mh/cityH;
+        const toX=(x)=>(x-CITY.x0)*sx;
+        const toY=(y)=>(y-CITY.y0)*sy;
+
+        // district tints
+        for(const d of DISTRICTS){
+          mctx.fillStyle = d.tint;
+          mctx.fillRect(toX(d.x0), toY(d.y0), (d.x1-d.x0)*sx, (d.y1-d.y0)*sy);
+        }
+
+        // roads simplified
+        mctx.fillStyle="rgba(148,163,184,0.18)";
+        for(const r of ROADS){
+          mctx.fillRect(toX(r.x),toY(r.y),r.w*sx,r.h*sy);
+        }
+
+        // river
+        mctx.fillStyle="rgba(56,189,248,0.18)";
+        for(let y=CITY.y0;y<=CITY.y1;y+=70){
+          const cx=riverCenterXAt(y), w=riverWidthAt(y);
+          mctx.fillRect(toX(cx-w/2), toY(y), w*sx, 72*sy);
+        }
+
+        // landmarks
+        const target = missionOrder[missionIdx];
+        for(let i=0;i<LANDMARKS.length;i++){
+          const lm=LANDMARKS[i];
+          mctx.strokeStyle = (i===target) ? "rgba(251,191,36,0.9)" : "rgba(226,232,240,0.35)";
+          mctx.lineWidth=2;
+          mctx.beginPath();
+          mctx.arc(toX(lm.x), toY(lm.y), Math.max(3, lm.r*sx*0.35), 0, Math.PI*2);
+          mctx.stroke();
+        }
+
+        // cars
+        mctx.fillStyle="rgba(248,113,113,0.7)";
+        for(const c of traffic){
+          const x=toX(c.x), y=toY(c.y);
+          mctx.fillRect(x-1,y-1,2,2);
+        }
+
+        // player
+        mctx.fillStyle="rgba(34,211,238,0.95)";
+        const px=toX(player.x), py=toY(player.y);
+        mctx.beginPath(); mctx.arc(px,py,3.6,0,Math.PI*2); mctx.fill();
+
+        // border
+        mctx.strokeStyle="rgba(226,232,240,0.25)";
+        mctx.lineWidth=2;
+        mctx.strokeRect(1,1,mw-2,mh-2);
+      }
+
+      // ===== Zone label =====
+      function updateZone(){
+        const d = districtAt(player.x, player.y);
+        uiZone.textContent = d.name;
+      }
+
+      // ===== Main loop =====
+      function loop(ts){
+        if(!running || paused) return;
+        const dt = clamp((ts-lastTs)/1000, 0, 0.033);
+        lastTs = ts;
+
+        cam.zoom = Number(zoomSlider.value)/100;
+
+        const diff=Number(difficultySlider.value);
+        const spawnRate = 0.70 + diff*0.22;
+        spawnAcc += dt*spawnRate;
+        while(spawnAcc>=1){ spawnTraffic(); spawnAcc-=1; }
+
+        const travelDist = updatePlayer(dt) || 0;
+        updateTraffic(dt);
+
+        updateZone();
+        nearMissCheck(dt);
+        checkPlayerCollisions();
+        checkMission();
+
+        if(player.alive) updateScore(dt, travelDist);
+
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      // ===== Start / Reset =====
+      function resetGame(){
+        score=0; combo=1.0; comboTimer=0;
+        nearMissCount=0;
+        traffic=[]; spawnAcc=0; carIdCounter=1; nearMemory.clear();
+
+        player.x=260; player.y=180;
+        player.vx=0; player.vy=0;
+        player.angle=0;
+        player.alive=true;
+
+        cam.x=player.x; cam.y=player.y;
+
+        missionOrder = shuffle([...Array(LANDMARKS.length).keys()]);
+        missionIdx = 0;
+        missionDone = 0;
+
+        uiScore.textContent="0";
+        uiCombo.textContent="x1.0";
+        uiNear.textContent="0";
+        uiSpeed.textContent="0";
+        uiMissionDone.textContent="0";
+        uiMissionTotal.textContent=String(LANDMARKS.length);
+        setMissionUI();
+
+        setStateText("Listo");
+      }
+
+      function start(forceRestart=false){
+        hideOverlay();
+        if(!running || forceRestart) resetGame();
+        running=true; paused=false;
+        btnPause.textContent="⏸ Pausa";
+        setStateText("En marcha");
+        lastTs=performance.now();
+        requestAnimationFrame(loop);
+      }
+
+      // ===== Buttons =====
+      btnStart.addEventListener("click", ()=>start(true));
+      btnRestart2.addEventListener("click", ()=>start(true));
+      btnCloseOverlay.addEventListener("click", ()=>hideOverlay());
+      btnPause.addEventListener("click", ()=>togglePause());
+
+      // ===== First-time overlay =====
+      showOverlay(
+        "👋 Sevilla Driver v2",
+        "La ciudad está delimitada. El Guadalquivir corta el mapa: cruza por puentes. Completa misiones visitando landmarks (destino resaltado en el mapa)."
+      );
+
+      // initial draw
+      resetGame();
+      draw();
+    })();
+  </script>
+</body>
+</html>
